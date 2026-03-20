@@ -105,7 +105,7 @@ var ObservableList = class extends Observable {
   }
   addEntry(value) {
     this._value.push(value);
-    this.notifyEntrySubscribers(this._value.length - 1);
+    this.notifyEntrySubscribers(this._value.length);
   }
   removeEntry(index) {
     if (index < 0 || index >= this._value.length) return;
