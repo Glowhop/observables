@@ -62,7 +62,7 @@ export default class ObservableList<T> extends Observable<Array<T>> {
 
   public addEntry(value: T) {
     this._value.push(value);
-    this.notifyEntrySubscribers(this._value.length - 1);
+    this.notifyEntrySubscribers(this._value.length);
   }
 
   public removeEntry(index: number) {
