@@ -33,7 +33,7 @@ describe("ObservableMap", () => {
     expect(mapSizes).toEqual([1, 0]);
   });
 
-  it("clears the collection and notifies general subscribers once", () => {
+  it("empties the collection with set and notifies general subscribers once", () => {
     const map = new ObservableMap<string, number>([
       ["a", 1],
       ["b", 2],
@@ -42,7 +42,7 @@ describe("ObservableMap", () => {
 
     map.subscribe((value) => sizes.push(value.size));
 
-    map.clear();
+    map.set([]);
 
     expect(sizes).toEqual([0]);
     expect(map.get().size).toBe(0);
@@ -178,8 +178,7 @@ describe("ObservableMap", () => {
     map.setEntry("a", 2);
     map.set([["a", 3]]);
     map.removeEntry("a");
-    map.clear();
 
-    expect(calls).toEqual(Array(4).fill(["key", "map"]).flat());
+    expect(calls).toEqual(Array(3).fill(["key", "map"]).flat());
   });
 });

@@ -58,11 +58,6 @@ export default class ObservableMap<K, T> extends Observable<Map<K, T>> {
     this.notifyEntrySubscribers(key);
   }
 
-  public clear() {
-    this._value.clear();
-    this.notify();
-  }
-
   public getEntry: GetEntry<K, T> = <W>(
     key: K,
     accessor?: (value: T | undefined) => W,

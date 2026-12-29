@@ -58,7 +58,8 @@ settings.removeEntry("theme"); // undefined
 
 ### Good to know
 
-- **Collections are mutated in place.** `setEntry`, `addEntry`, `removeEntry` and `clear` modify the array or `Map` you provided, and `get()` keeps returning the same reference. Copy the data yourself if you need immutability, e.g. `list.set((previous) => [...previous, item])`.
+- **Collections are mutated in place.** `setEntry`, `addEntry` and `removeEntry` modify the array or `Map` you provided, and `get()` keeps returning the same reference. Copy the data yourself if you need immutability, e.g. `list.set((previous) => [...previous, item])`.
+- **Use `set([])` to empty a list or a map.** It provides a new reference and leaves the previous collection untouched.
 - **Entry subscribers run before collection subscribers**, whatever the mutation.
 - **Subscribers always receive the latest value.** If a subscriber calls `set` while being notified, the following ones may receive the new value twice and never see the intermediate one.
 - **A throwing subscriber does not prevent the others from running.** The error is rethrown once everyone has been notified; several errors are grouped in an `AggregateError`.

@@ -45,13 +45,13 @@ describe("ObservableList", () => {
     expect(indexValues).toEqual([4, 4]);
   });
 
-  it("clears the collection and notifies list subscribers once", () => {
+  it("empties the collection with set and notifies list subscribers once", () => {
     const list = new ObservableList([1, 2, 3]);
     const snapshots: number[][] = [];
 
     list.subscribe((value) => snapshots.push([...value]));
 
-    list.clear();
+    list.set([]);
 
     expect(snapshots).toEqual([[]]);
     expect(list.get()).toEqual([]);
@@ -167,18 +167,7 @@ describe("ObservableList", () => {
     list.setEntry(0, 2);
     list.set([3]);
     list.removeEntry(0);
-    list.clear();
 
-    expect(calls).toEqual(Array(4).fill(["index", "list"]).flat());
-  });
-
-  it("clears the array in place", () => {
-    const source = [1, 2];
-    const list = new ObservableList(source);
-
-    list.clear();
-
-    expect(list.get()).toBe(source);
-    expect(source).toEqual([]);
+    expect(calls).toEqual(Array(3).fill(["index", "list"]).flat());
   });
 });

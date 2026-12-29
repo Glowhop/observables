@@ -80,11 +80,6 @@ export default class ObservableList<T> extends Observable<Array<T>> {
     this.notifyEntriesFrom(index);
   }
 
-  public clear() {
-    this._value.length = 0;
-    this.notify();
-  }
-
   public notify() {
     this.notifyEntriesFrom();
   }
