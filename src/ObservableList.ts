@@ -1,5 +1,5 @@
 import Observable from "./Observable";
-import { resolve } from "./utils";
+import { emit, resolve, throwErrors } from "./utils";
 
 interface GetEntry<T> {
   (index: number): T | undefined;
@@ -12,31 +12,35 @@ export default class ObservableList<T> extends Observable<Array<T>> {
 
   // Keeps the broadcast to list-wide subscribers in one place so we can ensure
   // they only fire once per mutation.
-  private notifyAllSubscribers() {
-    this._listeners.forEach((fn) => {
-      fn(this.get());
-    });
+  private notifyGlobalSubscribers() {
+    return emit(this._listeners, () => this.get());
+  }
+
+  private notifyIndexListeners(index: number) {
+    return emit(this._indexListeners.get(index), () => this.getEntry(index));
   }
 
   // Emits the latest value for a particular index and mirrors the change to the
   // aggregate listeners immediately after.
   private notifyEntrySubscribers(index: number) {
-    this._indexListeners.get(index)?.forEach((fn) => {
-      fn(this.getEntry(index));
-    });
-    this.notifyAllSubscribers();
+    throwErrors([
+      ...this.notifyIndexListeners(index),
+      ...this.notifyGlobalSubscribers(),
+    ]);
   }
 
-  // When an entry is removed, every following index shifts left; re-emit all of
-  // them so that consumers tracking a given position stay in sync.
-  private notifyShiftedEntries(fromIndex: number) {
-    for (const [index, listeners] of this._indexListeners) {
+  // Emits every tracked index from `fromIndex` on, then the list-wide
+  // subscribers. Removing an entry shifts all the following ones left, so they
+  // must be re-emitted for consumers tracking a given position to stay in sync.
+  private notifyEntriesFrom(fromIndex = Number.NEGATIVE_INFINITY) {
+    const errors: unknown[] = [];
+    // Iterate over a copy: listeners may (un)subscribe while being notified.
+    for (const index of [...this._indexListeners.keys()]) {
       if (index < fromIndex) continue;
-      listeners.forEach((fn) => {
-        fn(this.getEntry(index));
-      });
+      errors.push(...this.notifyIndexListeners(index));
     }
-    this.notifyAllSubscribers();
+    errors.push(...this.notifyGlobalSubscribers());
+    throwErrors(errors);
   }
 
   private ensureIndexListeners(index: number) {
@@ -55,34 +59,34 @@ export default class ObservableList<T> extends Observable<Array<T>> {
     return accessor ? accessor(value) : value;
   };
 
+  // Replaces an entry, or appends it when `index` is the end of the list. Any
+  // other index is ignored, as it would leave holes in the array.
   public setEntry(index: number, value: T | ((value: T | undefined) => T)) {
+    if (!Number.isInteger(index) || index < 0 || index > this._value.length)
+      return;
     this._value[index] = resolve(value, this.getEntry(index));
     this.notifyEntrySubscribers(index);
   }
 
   public addEntry(value: T) {
     this._value.push(value);
-    this.notifyEntrySubscribers(this._value.length);
+    this.notifyEntrySubscribers(this._value.length - 1);
   }
 
   public removeEntry(index: number) {
-    if (index < 0 || index >= this._value.length) return;
+    if (!Number.isInteger(index) || index < 0 || index >= this._value.length)
+      return;
     this._value.splice(index, 1);
-    this.notifyShiftedEntries(index);
+    this.notifyEntriesFrom(index);
   }
 
   public clear() {
-    this._value = [];
+    this._value.length = 0;
     this.notify();
   }
 
   public notify() {
-    this.notifyAllSubscribers();
-    for (const [index, listeners] of this._indexListeners) {
-      listeners.forEach((fn) => {
-        fn(this.getEntry(index));
-      });
-    }
+    this.notifyEntriesFrom();
   }
 
   public subscribeEntry(
@@ -96,11 +100,10 @@ export default class ObservableList<T> extends Observable<Array<T>> {
   }
 
   public unsubscribeEntry(index: number, fn: (value: T | undefined) => void) {
-    if (!this._indexListeners.has(index)) return;
     const listeners = this._indexListeners.get(index);
-    if (listeners) {
-      listeners.delete(fn);
-    }
+    if (!listeners) return;
+    listeners.delete(fn);
+    if (listeners.size === 0) this._indexListeners.delete(index);
   }
 
   *[Symbol.iterator]() {
