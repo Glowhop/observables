@@ -90,25 +90,25 @@ describe("ObservableMap", () => {
     ]);
   });
 
-  it("maps entries using the map helper", () => {
+  it("maps entries using the iter helper", () => {
     const map = new ObservableMap<string, number>([
       ["x", 5],
       ["y", 7],
     ]);
 
-    const mapped = [...map.map((value, key) => `${key}:${value * 2}`)];
+    const mapped = [...map.iter((value, key) => `${key}:${value * 2}`)];
 
     expect(mapped).toEqual(["x:10", "y:14"]);
   });
 
-  it("maps entries using the mapAsync helper", async () => {
+  it("maps entries using the iterAsync helper", async () => {
     const map = new ObservableMap<string, number>([
       ["x", 5],
       ["y", 7],
     ]);
     const results: string[] = [];
 
-    for await (const value of map.mapAsync(async (val, key) => {
+    for await (const value of map.iterAsync(async (val, key) => {
       return `${key}-${val + 1}`;
     })) {
       results.push(value);
