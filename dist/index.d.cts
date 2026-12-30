@@ -12,7 +12,7 @@ declare class Observable<T> {
     unsubscribe(fn: (value: T) => void): void;
     notify(): void;
     get [Symbol.toStringTag](): string;
-    [Symbol.toPrimitive](hint: string): string | number | true;
+    [Symbol.toPrimitive](hint: string): string | number | T;
 }
 
 interface GetEntry$1<T> {
@@ -21,15 +21,15 @@ interface GetEntry$1<T> {
 }
 declare class ObservableList<T> extends Observable<Array<T>> {
     private _indexListeners;
-    private notifyAllSubscribers;
+    private notifyGlobalSubscribers;
+    private notifyIndexListeners;
     private notifyEntrySubscribers;
-    private notifyShiftedEntries;
+    private notifyEntriesFrom;
     private ensureIndexListeners;
     getEntry: GetEntry$1<T>;
     setEntry(index: number, value: T | ((value: T | undefined) => T)): void;
     addEntry(value: T): void;
     removeEntry(index: number): void;
-    clear(): void;
     notify(): void;
     subscribeEntry(index: number, fn: (value: T | undefined) => void): () => void;
     unsubscribeEntry(index: number, fn: (value: T | undefined) => void): void;
@@ -45,13 +45,13 @@ interface GetEntry<K, T> {
 }
 declare class ObservableMap<K, T> extends Observable<Map<K, T>> {
     private _keyListeners;
-    private notifyAllSubscribers;
+    private notifyGlobalSubscribers;
+    private notifyKeyListeners;
     private notifyEntrySubscribers;
     private ensureKeyListeners;
     constructor(rawValue: [K, T][] | Map<K, T>);
     set(value: ([K, T][] | Map<K, T>) | ((value: Map<K, T>) => [K, T][] | Map<K, T>)): void;
     removeEntry(key: K): void;
-    clear(): void;
     getEntry: GetEntry<K, T>;
     setEntry(key: K, value: T | ((value: T | undefined) => T)): void;
     notify(): void;

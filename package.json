@@ -1,6 +1,6 @@
 {
 	"name": "@glowhop/observables",
-	"version": "1.3.3",
+	"version": "1.3.4",
 	"description": "Lightweight observable primitives for stateful logic in TypeScript.",
 	"license": "ISC",
 	"type": "module",

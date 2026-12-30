@@ -10,6 +10,31 @@ function resolve(next, prev) {
     return next;
   }
 }
+function emit(listeners, read) {
+  const errors = [];
+  if (!listeners) return errors;
+  for (const fn of [...listeners]) {
+    if (!listeners.has(fn)) continue;
+    try {
+      fn(read());
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  return errors;
+}
+function throwErrors(errors) {
+  if (errors.length === 0) return;
+  if (errors.length === 1) throw errors[0];
+  throw new AggregateError(errors, "Several subscribers threw an error");
+}
+function stringify(value) {
+  if (typeof value !== "object") return String(value);
+  return JSON.stringify(
+    value,
+    (_key, nested) => nested instanceof Map || nested instanceof Set ? [...nested] : nested
+  );
+}
 
 // src/Observable.ts
 var Observable = class {
@@ -40,9 +65,7 @@ var Observable = class {
     this._listeners.delete(fn);
   }
   notify() {
-    this._listeners.forEach((fn) => {
-      fn(this.get());
-    });
+    throwErrors(emit(this._listeners, () => this.get()));
   }
   // Keeps `Object.prototype.toString.call(new Observable())` descriptive.
   get [Symbol.toStringTag]() {
@@ -50,9 +73,9 @@ var Observable = class {
   }
   [Symbol.toPrimitive](hint) {
     if (hint === "number") return Number(this._value);
-    if (hint === "string")
-      return typeof this._value === "object" ? JSON.stringify(this._value) : `${this._value}`;
-    return true;
+    if (hint === "string") return stringify(this._value);
+    const isPrimitive = Object(this._value) !== this._value;
+    return isPrimitive ? this._value : stringify(this._value);
   }
 };
 
@@ -68,29 +91,31 @@ var ObservableList = class extends Observable {
   }
   // Keeps the broadcast to list-wide subscribers in one place so we can ensure
   // they only fire once per mutation.
-  notifyAllSubscribers() {
-    this._listeners.forEach((fn) => {
-      fn(this.get());
-    });
+  notifyGlobalSubscribers() {
+    return emit(this._listeners, () => this.get());
+  }
+  notifyIndexListeners(index) {
+    return emit(this._indexListeners.get(index), () => this.getEntry(index));
   }
   // Emits the latest value for a particular index and mirrors the change to the
   // aggregate listeners immediately after.
   notifyEntrySubscribers(index) {
-    this._indexListeners.get(index)?.forEach((fn) => {
-      fn(this.getEntry(index));
-    });
-    this.notifyAllSubscribers();
+    throwErrors([
+      ...this.notifyIndexListeners(index),
+      ...this.notifyGlobalSubscribers()
+    ]);
   }
-  // When an entry is removed, every following index shifts left; re-emit all of
-  // them so that consumers tracking a given position stay in sync.
-  notifyShiftedEntries(fromIndex) {
-    for (const [index, listeners] of this._indexListeners) {
+  // Emits every tracked index from `fromIndex` on, then the list-wide
+  // subscribers. Removing an entry shifts all the following ones left, so they
+  // must be re-emitted for consumers tracking a given position to stay in sync.
+  notifyEntriesFrom(fromIndex = Number.NEGATIVE_INFINITY) {
+    const errors = [];
+    for (const index of [...this._indexListeners.keys()]) {
       if (index < fromIndex) continue;
-      listeners.forEach((fn) => {
-        fn(this.getEntry(index));
-      });
+      errors.push(...this.notifyIndexListeners(index));
     }
-    this.notifyAllSubscribers();
+    errors.push(...this.notifyGlobalSubscribers());
+    throwErrors(errors);
   }
   ensureIndexListeners(index) {
     const listeners = this._indexListeners.get(index) || /* @__PURE__ */ new Set();
@@ -99,30 +124,26 @@ var ObservableList = class extends Observable {
     }
     return listeners;
   }
+  // Replaces an entry, or appends it when `index` is the end of the list. Any
+  // other index is ignored, as it would leave holes in the array.
   setEntry(index, value) {
+    if (!Number.isInteger(index) || index < 0 || index > this._value.length)
+      return;
     this._value[index] = resolve(value, this.getEntry(index));
     this.notifyEntrySubscribers(index);
   }
   addEntry(value) {
     this._value.push(value);
-    this.notifyEntrySubscribers(this._value.length);
+    this.notifyEntrySubscribers(this._value.length - 1);
   }
   removeEntry(index) {
-    if (index < 0 || index >= this._value.length) return;
+    if (!Number.isInteger(index) || index < 0 || index >= this._value.length)
+      return;
     this._value.splice(index, 1);
-    this.notifyShiftedEntries(index);
-  }
-  clear() {
-    this._value = [];
-    this.notify();
+    this.notifyEntriesFrom(index);
   }
   notify() {
-    this.notifyAllSubscribers();
-    for (const [index, listeners] of this._indexListeners) {
-      listeners.forEach((fn) => {
-        fn(this.getEntry(index));
-      });
-    }
+    this.notifyEntriesFrom();
   }
   subscribeEntry(index, fn) {
     this.ensureIndexListeners(index).add(fn);
@@ -131,11 +152,10 @@ var ObservableList = class extends Observable {
     };
   }
   unsubscribeEntry(index, fn) {
-    if (!this._indexListeners.has(index)) return;
     const listeners = this._indexListeners.get(index);
-    if (listeners) {
-      listeners.delete(fn);
-    }
+    if (!listeners) return;
+    listeners.delete(fn);
+    if (listeners.size === 0) this._indexListeners.delete(index);
   }
   *[Symbol.iterator]() {
     for (let i = 0; i < this._value.length; i++) {
@@ -169,18 +189,19 @@ var ObservableMap = class extends Observable {
   }
   // Keeps the whole-map subscribers centralised so we do not accidentally
   // notify them multiple times for the same mutation.
-  notifyAllSubscribers() {
-    this._listeners.forEach((fn) => {
-      fn(this.get());
-    });
+  notifyGlobalSubscribers() {
+    return emit(this._listeners, () => this.get());
+  }
+  notifyKeyListeners(key) {
+    return emit(this._keyListeners.get(key), () => this.getEntry(key));
   }
   // Make sure key-specific observers get the latest value before the map-wide
   // subscribers so they always react to coherent data.
   notifyEntrySubscribers(key) {
-    this._keyListeners.get(key)?.forEach((fn) => {
-      fn(this.getEntry(key));
-    });
-    this.notifyAllSubscribers();
+    throwErrors([
+      ...this.notifyKeyListeners(key),
+      ...this.notifyGlobalSubscribers()
+    ]);
   }
   ensureKeyListeners(key) {
     const listeners = this._keyListeners.get(key) || /* @__PURE__ */ new Set();
@@ -200,21 +221,17 @@ var ObservableMap = class extends Observable {
     if (!didRemove) return;
     this.notifyEntrySubscribers(key);
   }
-  clear() {
-    this._value.clear();
-    this.notify();
-  }
   setEntry(key, value) {
     this._value.set(key, resolve(value, this.getEntry(key)));
     this.notifyEntrySubscribers(key);
   }
   notify() {
-    this.notifyAllSubscribers();
-    for (const [key, listeners] of this._keyListeners) {
-      listeners.forEach((fn) => {
-        fn(this.getEntry(key));
-      });
+    const errors = [];
+    for (const key of [...this._keyListeners.keys()]) {
+      errors.push(...this.notifyKeyListeners(key));
     }
+    errors.push(...this.notifyGlobalSubscribers());
+    throwErrors(errors);
   }
   subscribeEntry(key, fn) {
     this.ensureKeyListeners(key).add(fn);
@@ -223,11 +240,10 @@ var ObservableMap = class extends Observable {
     };
   }
   unsubscribeEntry(key, fn) {
-    if (!this._keyListeners.has(key)) return;
     const listeners = this._keyListeners.get(key);
-    if (listeners) {
-      listeners.delete(fn);
-    }
+    if (!listeners) return;
+    listeners.delete(fn);
+    if (listeners.size === 0) this._keyListeners.delete(key);
   }
   *[Symbol.iterator]() {
     for (const [k] of this._value) {
