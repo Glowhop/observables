@@ -59,4 +59,103 @@ describe("Observable", () => {
 
     expect(received).toEqual(["initial"]);
   });
+
+  it("behaves like the wrapped value when coerced to a primitive", () => {
+    const wrap = (value: unknown) => new Observable(value) as any;
+
+    expect(wrap(5) + 1).toBe(6);
+    expect(wrap(5) == 5).toBe(true);
+    expect("v:" + wrap("a")).toBe("v:a");
+    expect(wrap(null) + 1).toBe(1);
+    expect("v:" + wrap({ a: 1 })).toBe('v:{"a":1}');
+    expect("v:" + wrap(Object.create(null))).toBe("v:{}");
+    expect(Number(wrap("42"))).toBe(42);
+  });
+
+  it("renders values as strings, including Map, Set and symbols", () => {
+    expect(`${new Observable("a")}`).toBe("a");
+    expect(`${new Observable(null)}`).toBe("null");
+    expect(`${new Observable({ a: 1 })}`).toBe('{"a":1}');
+    expect(`${new Observable({ m: new Map([["a", 1]]) })}`).toBe(
+      '{"m":[["a",1]]}',
+    );
+    expect(`${new Observable(new Set([1, 2]))}`).toBe("[1,2]");
+    expect(`${new Observable(Symbol("x"))}`).toBe("Symbol(x)");
+  });
+
+  it("notifies every subscriber before rethrowing a subscriber error", () => {
+    const observable = new Observable(0);
+    const received: number[] = [];
+    const error = new Error("boom");
+
+    observable.subscribe(() => {
+      throw error;
+    });
+    observable.subscribe((value) => received.push(value));
+
+    expect(() => observable.set(1)).toThrow(error);
+    expect(received).toEqual([1]);
+  });
+
+  it("groups the errors when several subscribers throw", () => {
+    const observable = new Observable(0);
+    const errors = [new Error("a"), new Error("b")];
+    for (const error of errors) {
+      observable.subscribe(() => {
+        throw error;
+      });
+    }
+
+    let thrown: unknown;
+    try {
+      observable.set(1);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeInstanceOf(AggregateError);
+    expect((thrown as AggregateError).errors).toEqual(errors);
+  });
+
+  it("calls a subscriber once when it re-subscribes itself", () => {
+    const observable = new Observable(0);
+    let calls = 0;
+    const listener = () => {
+      if (++calls > 10) return; // avoids hanging the suite on a regression
+      observable.unsubscribe(listener);
+      observable.subscribe(listener);
+    };
+    observable.subscribe(listener);
+
+    observable.set(1);
+    expect(calls).toBe(1);
+
+    observable.set(2);
+    expect(calls).toBe(2);
+  });
+
+  it("skips a subscriber removed by a previous one", () => {
+    const observable = new Observable(0);
+    const received: number[] = [];
+    const listener = (value: number) => received.push(value);
+    observable.subscribe(() => observable.unsubscribe(listener));
+    observable.subscribe(listener);
+
+    observable.set(1);
+
+    expect(received).toEqual([]);
+  });
+
+  it("always gives the latest value when set is called by a subscriber", () => {
+    const observable = new Observable(0);
+    const received: number[] = [];
+    observable.subscribe((value) => {
+      if (value === 1) observable.set(2);
+    });
+    observable.subscribe((value) => received.push(value));
+
+    observable.set(1);
+
+    expect(received).toEqual([2, 2]);
+  });
 });

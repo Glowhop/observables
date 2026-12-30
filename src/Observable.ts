@@ -1,5 +1,5 @@
 
-import { resolve } from "./utils";
+import { emit, resolve, stringify, throwErrors } from "./utils";
 
 interface Get<T> {
   (): T;
@@ -41,9 +41,7 @@ export default class Observable<T> {
   }
 
   public notify() {
-    this._listeners.forEach((fn) => {
-      fn(this.get());
-    });
+    throwErrors(emit(this._listeners, () => this.get()));
   }
 
   // Keeps `Object.prototype.toString.call(new Observable())` descriptive.
@@ -53,10 +51,10 @@ export default class Observable<T> {
 
   [Symbol.toPrimitive](hint: string) {
     if (hint === "number") return Number(this._value);
-    if (hint === "string")
-      return typeof this._value === "object"
-        ? JSON.stringify(this._value)
-        : `${this._value}`;
-    return true;
+    if (hint === "string") return stringify(this._value);
+    // "default" hint (`+`, `==`): behave like the wrapped value, which has to be
+    // turned into a string when it is not a primitive.
+    const isPrimitive = Object(this._value) !== this._value;
+    return isPrimitive ? this._value : stringify(this._value);
   }
 }

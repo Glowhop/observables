@@ -1,5 +1,5 @@
 import Observable from "./Observable";
-import { resolve } from "./utils";
+import { emit, resolve, throwErrors } from "./utils";
 
 interface GetEntry<K, T> {
   (key: K): T | undefined;
@@ -12,19 +12,21 @@ export default class ObservableMap<K, T> extends Observable<Map<K, T>> {
 
   // Keeps the whole-map subscribers centralised so we do not accidentally
   // notify them multiple times for the same mutation.
-  private notifyAllSubscribers() {
-    this._listeners.forEach((fn) => {
-      fn(this.get());
-    });
+  private notifyGlobalSubscribers() {
+    return emit(this._listeners, () => this.get());
+  }
+
+  private notifyKeyListeners(key: K) {
+    return emit(this._keyListeners.get(key), () => this.getEntry(key));
   }
 
   // Make sure key-specific observers get the latest value before the map-wide
   // subscribers so they always react to coherent data.
   private notifyEntrySubscribers(key: K) {
-    this._keyListeners.get(key)?.forEach((fn) => {
-      fn(this.getEntry(key));
-    });
-    this.notifyAllSubscribers();
+    throwErrors([
+      ...this.notifyKeyListeners(key),
+      ...this.notifyGlobalSubscribers(),
+    ]);
   }
 
   private ensureKeyListeners(key: K) {
@@ -56,11 +58,6 @@ export default class ObservableMap<K, T> extends Observable<Map<K, T>> {
     this.notifyEntrySubscribers(key);
   }
 
-  public clear() {
-    this._value.clear();
-    this.notify();
-  }
-
   public getEntry: GetEntry<K, T> = <W>(
     key: K,
     accessor?: (value: T | undefined) => W,
@@ -75,12 +72,13 @@ export default class ObservableMap<K, T> extends Observable<Map<K, T>> {
   }
 
   public notify() {
-    this.notifyAllSubscribers();
-    for (const [key, listeners] of this._keyListeners) {
-      listeners.forEach((fn) => {
-        fn(this.getEntry(key));
-      });
+    const errors: unknown[] = [];
+    // Iterate over a copy: listeners may (un)subscribe while being notified.
+    for (const key of [...this._keyListeners.keys()]) {
+      errors.push(...this.notifyKeyListeners(key));
     }
+    errors.push(...this.notifyGlobalSubscribers());
+    throwErrors(errors);
   }
 
   public subscribeEntry(
@@ -94,11 +92,10 @@ export default class ObservableMap<K, T> extends Observable<Map<K, T>> {
   }
 
   public unsubscribeEntry(key: K, fn: (value: T | undefined) => void) {
-    if (!this._keyListeners.has(key)) return;
     const listeners = this._keyListeners.get(key);
-    if (listeners) {
-      listeners.delete(fn);
-    }
+    if (!listeners) return;
+    listeners.delete(fn);
+    if (listeners.size === 0) this._keyListeners.delete(key);
   }
 
   *[Symbol.iterator]() {

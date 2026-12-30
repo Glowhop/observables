@@ -33,7 +33,7 @@ describe("ObservableMap", () => {
     expect(mapSizes).toEqual([1, 0]);
   });
 
-  it("clears the collection and notifies general subscribers once", () => {
+  it("empties the collection with set and notifies general subscribers once", () => {
     const map = new ObservableMap<string, number>([
       ["a", 1],
       ["b", 2],
@@ -42,7 +42,7 @@ describe("ObservableMap", () => {
 
     map.subscribe((value) => sizes.push(value.size));
 
-    map.clear();
+    map.set([]);
 
     expect(sizes).toEqual([0]);
     expect(map.get().size).toBe(0);
@@ -115,5 +115,70 @@ describe("ObservableMap", () => {
     }
 
     expect(results).toEqual(["x-6", "y-8"]);
+  });
+
+  it("renders its entries when converted to a string", () => {
+    expect(`${new ObservableMap([["a", 1]])}`).toBe('[["a",1]]');
+  });
+
+  it("notifies everyone even when a key subscriber throws", () => {
+    const map = new ObservableMap([["a", 1]]);
+    const received: string[] = [];
+    map.subscribeEntry("a", () => {
+      throw new Error("boom");
+    });
+    map.subscribeEntry("a", () => received.push("a"));
+    map.subscribeEntry("b", () => received.push("b"));
+    map.subscribe(() => received.push("map"));
+
+    expect(() => map.setEntry("a", 2)).toThrow("boom");
+    expect(received.splice(0)).toEqual(["a", "map"]);
+
+    expect(() => map.notify()).toThrow("boom");
+    expect(received).toEqual(["a", "b", "map"]);
+  });
+
+  it("releases key listeners once the last one unsubscribes", () => {
+    const map = new ObservableMap<number, number>([]);
+
+    for (let key = 0; key < 10; key++) map.subscribeEntry(key, () => {})();
+
+    expect(map["_keyListeners"].size).toBe(0);
+  });
+
+  it("notifies each key once when listeners resubscribe one another", () => {
+    const map = new ObservableMap<string, number>([]);
+    const calls: string[] = [];
+    const resubscribe = (key: string, fn: () => void) => {
+      map.unsubscribeEntry(key, fn);
+      map.subscribeEntry(key, fn);
+    };
+    const onA = () => {
+      calls.push("a");
+      if (calls.length < 10) resubscribe("b", onB);
+    };
+    const onB = () => {
+      calls.push("b");
+      if (calls.length < 10) resubscribe("a", onA);
+    };
+    map.subscribeEntry("a", onA);
+    map.subscribeEntry("b", onB);
+
+    map.notify();
+
+    expect(calls).toEqual(["a", "b"]);
+  });
+
+  it("notifies key subscribers before map subscribers", () => {
+    const map = new ObservableMap([["a", 1]]);
+    const calls: string[] = [];
+    map.subscribe(() => calls.push("map"));
+    map.subscribeEntry("a", () => calls.push("key"));
+
+    map.setEntry("a", 2);
+    map.set([["a", 3]]);
+    map.removeEntry("a");
+
+    expect(calls).toEqual(Array(3).fill(["key", "map"]).flat());
   });
 });

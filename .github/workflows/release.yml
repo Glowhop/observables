@@ -27,6 +27,8 @@ jobs:
 
       - run: bun install
 
+      - run: bun test
+
       - run: bun run build
 
       - name: Release package
