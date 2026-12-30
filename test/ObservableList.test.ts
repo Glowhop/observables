@@ -63,21 +63,21 @@ describe("ObservableList", () => {
     expect([...list]).toEqual([1, 2, 3]);
   });
 
-  it("maps entries using the map helper", () => {
+  it("maps entries using the iter helper", () => {
     const list = new ObservableList(["a", "b"]);
 
     const mapped = [
-      ...list.map((value, index) => `${index}:${value.toUpperCase()}`),
+      ...list.iter((value, index) => `${index}:${value.toUpperCase()}`),
     ];
 
     expect(mapped).toEqual(["0:A", "1:B"]);
   });
 
-  it("maps entries using the mapAsync helper", async () => {
+  it("maps entries using the iterAsync helper", async () => {
     const list = new ObservableList(["x", "y"]);
     const results: string[] = [];
 
-    for await (const value of list.mapAsync(async (entry, index) => {
+    for await (const value of list.iterAsync(async (entry, index) => {
       return `${index}-${entry.repeat(2)}`;
     })) {
       results.push(value);

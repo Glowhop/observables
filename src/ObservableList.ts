@@ -107,12 +107,12 @@ export default class ObservableList<T> extends Observable<Array<T>> {
     }
   }
 
-  *map<W>(callback: (entry: T, index: number) => W) {
+  *iter<W>(callback: (entry: T, index: number) => W) {
     for (const [i] of this._value.entries()) {
       yield callback(this.getEntry(i) as T, i);
     }
   }
-  async *mapAsync<W>(callback: (entry: T, index: number) => Promise<W>) {
+  async *iterAsync<W>(callback: (entry: T, index: number) => Promise<W>) {
     for (const [i] of this._value.entries()) {
       yield await callback(this.getEntry(i) as T, i);
     }
