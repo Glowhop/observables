@@ -188,12 +188,12 @@ var ObservableList = class extends Observable {
       yield this.getEntry(i);
     }
   }
-  *map(callback) {
+  *iter(callback) {
     for (const [i] of this._value.entries()) {
       yield callback(this.getEntry(i), i);
     }
   }
-  async *mapAsync(callback) {
+  async *iterAsync(callback) {
     for (const [i] of this._value.entries()) {
       yield await callback(this.getEntry(i), i);
     }
@@ -276,12 +276,12 @@ var ObservableMap = class extends Observable {
       yield [k, this.getEntry(k)];
     }
   }
-  *map(callback) {
+  *iter(callback) {
     for (const [k] of this._value) {
       yield callback(this.getEntry(k), k);
     }
   }
-  async *mapAsync(callback) {
+  async *iterAsync(callback) {
     for (const [k] of this._value) {
       yield await callback(this.getEntry(k), k);
     }

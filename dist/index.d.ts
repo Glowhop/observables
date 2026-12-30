@@ -34,8 +34,8 @@ declare class ObservableList<T> extends Observable<Array<T>> {
     subscribeEntry(index: number, fn: (value: T | undefined) => void): () => void;
     unsubscribeEntry(index: number, fn: (value: T | undefined) => void): void;
     [Symbol.iterator](): Generator<T, void, unknown>;
-    map<W>(callback: (entry: T, index: number) => W): Generator<W, void, unknown>;
-    mapAsync<W>(callback: (entry: T, index: number) => Promise<W>): AsyncGenerator<Awaited<W>, void, unknown>;
+    iter<W>(callback: (entry: T, index: number) => W): Generator<W, void, unknown>;
+    iterAsync<W>(callback: (entry: T, index: number) => Promise<W>): AsyncGenerator<Awaited<W>, void, unknown>;
     get [Symbol.toStringTag](): string;
 }
 
@@ -58,8 +58,8 @@ declare class ObservableMap<K, T> extends Observable<Map<K, T>> {
     subscribeEntry(key: K, fn: (value: T | undefined) => void): () => void;
     unsubscribeEntry(key: K, fn: (value: T | undefined) => void): void;
     [Symbol.iterator](): Generator<[K, T], void, unknown>;
-    map<W>(callback: (entry: T, key: K) => W): Generator<W, void, unknown>;
-    mapAsync<W>(callback: (entry: T, key: K) => Promise<W>): AsyncGenerator<Awaited<W>, void, unknown>;
+    iter<W>(callback: (entry: T, key: K) => W): Generator<W, void, unknown>;
+    iterAsync<W>(callback: (entry: T, key: K) => Promise<W>): AsyncGenerator<Awaited<W>, void, unknown>;
     get [Symbol.toStringTag](): string;
 }
 
